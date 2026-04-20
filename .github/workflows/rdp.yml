@@ -1,0 +1,36 @@
+name: Cloudflare-RDP
+on: 
+  workflow_dispatch: 
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Enable Remote Desktop
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+
+      - name: Create User Account
+        run: |
+          $Password = ConvertTo-SecureString "Password123!" -AsPlainText -Force
+          New-LocalUser -Name "CloudUser" -Password $Password -Description "RDP User"
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member "CloudUser"
+          Add-LocalGroupMember -Group "Administrators" -Member "CloudUser"
+
+      - name: Start Cloudflare Tunnel
+        run: |
+          # تحميل البرنامج
+          Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile "cloudflared.exe"
+          
+          # تشغيل النفق في الخلفية باستخدام PowerShell
+          Start-Process -FilePath ".\cloudflared.exe" -ArgumentList "tunnel", "--no-autoupdate", "run", "--token", "${{ secrets.CF_TOKEN }}" -WindowStyle Hidden
+          
+          # الانتظار 20 ثانية للتأكد من الاتصال قبل الانتقال للخطوة التالية
+          Start-Sleep -Seconds 20
+
+      - name: Keep Alive
+        run: |
+          Write-Host "الآن النفق شغال.. تأكد من حالة الدومين في لوحة تحكم كلاود فلير."
+          Start-Sleep -Seconds 21600
